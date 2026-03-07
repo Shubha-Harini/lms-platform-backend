@@ -15,6 +15,9 @@ const migrations = [
     title VARCHAR(255) NOT NULL,
     slug VARCHAR(255) UNIQUE NOT NULL,
     description TEXT,
+    long_description TEXT,
+    thumbnail_url VARCHAR(255),
+    price DECIMAL(10, 2) DEFAULT 0.00,
     is_published BOOLEAN DEFAULT FALSE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -77,14 +80,27 @@ const migrations = [
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     INDEX (user_id),
     INDEX (token_hash)
-  )`
+  )`,
+  // Ensure new columns exist for existing installations
+  `ALTER TABLE subjects ADD COLUMN long_description TEXT AFTER description`,
+  `ALTER TABLE subjects ADD COLUMN thumbnail_url VARCHAR(255) AFTER long_description`,
+  `ALTER TABLE subjects ADD COLUMN price DECIMAL(10, 2) DEFAULT 0.00 AFTER thumbnail_url`
 ];
 
 export async function runMigrations() {
   const connection = await pool.getConnection();
   try {
     for (const sql of migrations) {
-      await connection.query(sql);
+      try {
+        await connection.query(sql);
+      } catch (error: any) {
+        // Ignore "Duplicate column name" error (1060) and "Table already exists" if somehow missed
+        if (error.errno === 1060) {
+          // Skip
+        } else {
+          throw error;
+        }
+      }
     }
     console.log('Migrations completed successfully');
   } catch (error) {

@@ -2,12 +2,22 @@ import { pool } from '../../config/db.js';
 
 export class SubjectsService {
   async getAllSubjects() {
-    const [rows]: any = await pool.query('SELECT * FROM subjects WHERE is_published = TRUE');
+    const [rows]: any = await pool.query(`
+      SELECT s.*, 
+             (SELECT COUNT(*) FROM videos v JOIN sections sec ON v.section_id = sec.id WHERE sec.subject_id = s.id) as total_lessons
+      FROM subjects s 
+      WHERE is_published = TRUE
+    `);
     return rows;
   }
 
   async getSubjectById(id: string) {
-    const [rows]: any = await pool.query('SELECT * FROM subjects WHERE id = ?', [id]);
+    const [rows]: any = await pool.query(`
+      SELECT s.*, 
+             (SELECT COUNT(*) FROM videos v JOIN sections sec ON v.section_id = sec.id WHERE sec.subject_id = s.id) as total_lessons
+      FROM subjects s 
+      WHERE s.id = ?
+    `, [id]);
     return rows[0];
   }
 

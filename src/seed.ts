@@ -24,17 +24,10 @@ async function seed() {
   const connection = await pool.getConnection();
 
   try {
-    // CRITICAL FIX: Clear completely before seeding to prevent mis-mapped existing data!
-    console.log("Clearing existing course data...");
-    await connection.query('SET FOREIGN_KEY_CHECKS = 0');
-    await connection.query('TRUNCATE TABLE video_progress');
-    await connection.query('TRUNCATE TABLE enrollments');
-    await connection.query('TRUNCATE TABLE videos');
-    await connection.query('TRUNCATE TABLE sections');
-    await connection.query('TRUNCATE TABLE subjects');
-    await connection.query('SET FOREIGN_KEY_CHECKS = 1');
-    console.log("Database cleared! Proceeding with fresh seed.");
+    console.log("Seeding/Updating course data...");
 
+    const prices = [2999, 1999, 1599, 3599, 1599, 2599, 4299, 3299];
+    let subjectCount = 0;
     let pendingVideoTitle = '';
 
     for (const line of lines) {
@@ -60,11 +53,49 @@ async function seed() {
         const title = titleBlock.slice(1).join(': ').trim();
         const slug = title.toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
 
+        let thumbUrl = '/Web-Development.jpg'; // Default local
+        let price = prices[subjectCount % prices.length];
+        subjectCount++;
+
+        let description = `Master ${title} with this comprehensive course.`;
+        let longDesc = `${title} is one of the most in-demand skills in the tech industry today. This course takes you from zero to expert, covering all essential concepts through hands-on projects, real-world examples, and step-by-step tutorials. Unlock your potential and start your career as a professional developer today.`;
+
+        if (title.toLowerCase().includes('python')) {
+          thumbUrl = '/python-programming.jpg';
+        } else if (title.toLowerCase().includes('react')) {
+          thumbUrl = '/React-Js.webp';
+        } else if (title.toLowerCase().includes('web development')) {
+          thumbUrl = '/Web-Development.jpg';
+        } else if (title.toLowerCase().includes('node') || title.toLowerCase().includes('backend')) {
+          thumbUrl = '/Node-js.jpg';
+        } else if (title.toLowerCase().includes('mongodb') || title.toLowerCase().includes('mongo')) {
+          thumbUrl = '/Mongo-DB.jpg';
+        } else if (title.toLowerCase().includes('ui/ux') || title.toLowerCase().includes('design')) {
+          thumbUrl = '/UI-UX.jpg';
+        } else if (title.toLowerCase().includes('git')) {
+          thumbUrl = '/Git-github.webp';
+        } else if (title.toLowerCase().includes('data structure') || title.toLowerCase().includes('algo')) {
+          thumbUrl = '/Data-structures-algorithm.jpg';
+        }
+
         const [result]: any = await connection.query(
-          'INSERT INTO subjects (title, slug, description, is_published) VALUES (?, ?, ?, ?)',
-          [title, slug, `Learn ${title} from scratch.`, true]
+          `INSERT INTO subjects (title, slug, description, long_description, thumbnail_url, price, is_published) 
+           VALUES (?, ?, ?, ?, ?, ?, ?)
+           ON DUPLICATE KEY UPDATE 
+           title = VALUES(title),
+           description = VALUES(description),
+           long_description = VALUES(long_description),
+           thumbnail_url = VALUES(thumbnail_url),
+           price = VALUES(price)`,
+          [title, slug, description, longDesc, thumbUrl, price, true]
         );
-        currentSubjectId = result.insertId;
+
+        if (result.insertId) {
+          currentSubjectId = result.insertId;
+        } else {
+          const [rows]: any = await connection.query('SELECT id FROM subjects WHERE slug = ?', [slug]);
+          currentSubjectId = rows[0].id;
+        }
 
         // Reset section counters! IMPORTANT!
         sectionIndex = 0;
