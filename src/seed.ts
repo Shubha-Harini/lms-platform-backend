@@ -38,7 +38,8 @@ async function seed() {
       if (pendingVideoTitle && trimmedLine.startsWith('http')) {
         videoIndex++;
         await connection.query(
-          'INSERT INTO videos (section_id, title, description, youtube_url, order_index) VALUES (?, ?, ?, ?, ?)',
+          `INSERT INTO videos (section_id, title, description, youtube_url, order_index) VALUES (?, ?, ?, ?, ?)
+           ON DUPLICATE KEY UPDATE title = VALUES(title), youtube_url = VALUES(youtube_url), description = VALUES(description)`,
           [currentSectionId, pendingVideoTitle, `Welcome to ${pendingVideoTitle}`, trimmedLine, videoIndex]
         );
         pendingVideoTitle = '';
@@ -111,10 +112,20 @@ async function seed() {
 
         if (currentSubjectId) {
           const [result]: any = await connection.query(
-            'INSERT INTO sections (subject_id, title, order_index) VALUES (?, ?, ?)',
+            `INSERT INTO sections (subject_id, title, order_index) VALUES (?, ?, ?)
+             ON DUPLICATE KEY UPDATE title = VALUES(title)`,
             [currentSubjectId, title, sectionIndex]
           );
-          currentSectionId = result.insertId;
+
+          if (result.insertId) {
+            currentSectionId = result.insertId;
+          } else {
+            const [rows]: any = await connection.query(
+              'SELECT id FROM sections WHERE subject_id = ? AND order_index = ?',
+              [currentSubjectId, sectionIndex]
+            );
+            currentSectionId = rows[0].id;
+          }
           videoIndex = 0; // Reset videos for this section
         }
       }
@@ -129,7 +140,8 @@ async function seed() {
           if (url.startsWith('http')) {
             videoIndex++;
             await connection.query(
-              'INSERT INTO videos (section_id, title, description, youtube_url, order_index) VALUES (?, ?, ?, ?, ?)',
+              `INSERT INTO videos (section_id, title, description, youtube_url, order_index) VALUES (?, ?, ?, ?, ?)
+               ON DUPLICATE KEY UPDATE title = VALUES(title), youtube_url = VALUES(youtube_url), description = VALUES(description)`,
               [currentSectionId, title, `Welcome to ${title}`, url, videoIndex]
             );
           } else {
